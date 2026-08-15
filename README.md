@@ -89,8 +89,11 @@ from two committed sources by `python -m src.ingest_fan2023`:
   Ritchie 1976 and supplier datasheets, cryogenic CoCrNi and
   CoCrFeMnNi, WC-Co hardmetals) that are not in the source dataset.
 - the same spreadsheet's Charpy sheets are ingested as companion
-  assets (78 impact energy and 14 impact toughness records), not yet
-  modeled.
+  assets (78 impact energy and 14 impact toughness records). The impact
+  energy sheet has a standalone baseline model (`src/train_charpy.py`)
+  that treats Charpy absorbed energy (J) as its own target, separate
+  from the fracture-toughness workflow. Run it with
+  `python -m src.train_charpy`.
 
 The unseen split is pinned at the group level by
 `assets/unseen_groups.json` and the ingest enforces zero
@@ -168,6 +171,9 @@ python -m src.screen --mode screen --temperature 298 --max-density 8.0 --top 20
 
 # 4b. or ask which physical tests are worth buying next
 python -m src.screen --mode advise --data data/processed_unseen.csv --top 10
+
+# 5. Charpy impact-energy baseline (separate from fracture toughness)
+python -m src.train_charpy --csv assets/hea_impact_energy.csv --out runs/charpy_metrics.json
 ```
 
 A committed example of the outputs is in `examples/`: the predictions
@@ -256,6 +262,7 @@ src/certify.py     batch predictions, CSV + HTML report
 src/screen.py      candidate screening, diversity-aware test advising
 src/cli.py         umbrella CLI (installed as `ftqs`)
 src/train.py       legacy point-estimate training (kept working)
+src/train_charpy.py  Charpy impact-energy baseline (standalone)
 tests/             pytest suite, runs the real pipeline end to end
 ```
 
@@ -267,8 +274,8 @@ pytest -q
 
 72 tests, including an end-to-end run of prepare/qualify/certify/screen
 on the bundled dataset, the dataset ingest from the source spreadsheet,
-and a subprocess test of the CLI artifact round trip. CI runs the suite
-on every push.
+a subprocess test of the CLI artifact round trip, and focused tests for
+the Charpy impact-energy baseline. CI runs the suite on every push.
 
 ## Citing
 

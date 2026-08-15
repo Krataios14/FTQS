@@ -571,3 +571,86 @@ Limitations, consistent with the README:
 - MMPDS-2023 / CMH-17 for the definition of A- and B-basis values.
 - Ritchie, R. O. (1976), source of several manual steel records; full
   citations are carried per record in the `Reference` column.
+
+## 8. Charpy impact-energy baseline (src/train_charpy.py)
+
+### 8.1 Purpose
+
+The78-row Charpy absorbed-energy sheet (`assets/hea_impact_energy.csv`)
+is a companion asset ingested alongside the fracture-toughness data but
+with a different target variable. This section describes its standalone
+baseline model, which treats impact energy (J) as its own regression
+target and keeps it separate from the KIC/KQ/J-derived fracture
+toughness workflow.
+
+### 8.2 Featurization
+
+The same composition parsing and physics descriptors used by the
+fracture-toughness pipeline are reused unchanged:
+
+- 12 composition descriptors (section 2.1): `phys_smix_r`, `phys_dhmix`,
+  `phys_dhmix_coverage`, `phys_delta_r`, `phys_dchi`, `phys_vec`,
+  `phys_tm_mix`, `phys_omega`, `phys_density_rom`, `phys_n_elements`,
+  `phys_max_frac`, `phys_mass_mean`.
+- 6 mechanics-derived descriptors (section 2.2) where the measured
+  columns are available: `phys_t_homologous`, `phys_hall_petch`,
+  `phys_yield_strain`, `phys_strain_hardening`, `phys_h_over_e`,
+  `phys_h3_e2`.
+- Missingness masks for all numeric features.
+- Categorical features: material condition, processing history, phase,
+  test type, standard followed.
+
+### 8.3 Target and preprocessing
+
+The target is `Impact_energy_J`, transformed as `log1p` and standardized
+(z-scored) to match the conventions of the fracture-toughness pipeline.
+Preprocessing artifacts (RobustScaler, CategoricalEncoder) are fit on
+the full 78-row dataset, since the baseline is a reference comparison
+rather than a deployed qualification model.
+
+### 8.4 Group-aware evaluation
+
+Groups are formed from (processing_history, phase, material_condition),
+the same column set used by the fracture-toughness workflow. GroupKFold
+with K = 5 ensures that all rows from one processing-phase-condition
+combination stay on the same side of every train/test split, preventing
+information leakage across related alloy records.
+
+### 8.5 Baselines
+
+Two non-learned baselines are reported:
+
+- **Constant**: predict the training mean for every row. This is the
+  floor that any model must beat.
+- **Linear Ridge**: Ridge regression with alpha selected by GroupKFold
+  cross-validation over {0.1, 1.0, 10.0, 100.0}. This tests whether
+  the physics descriptors carry a linear signal.
+
+### 8.6 Model selection
+
+Three candidate regressors are compared by median out-of-fold GroupKFold
+MAE (in log1p-transformed target space):
+
+- HistGradientBoostingRegressor (learning_rate=0.05, max_depth=3)
+- ExtraTreesRegressor (n_estimators=300)
+- Ridge (alpha=1.0)
+
+The candidate with the lowest median CV MAE is selected.
+
+### 8.7 Limitations
+
+With 78 rows and a handful of unique groups, any learned model is a
+screening baseline, not a production predictor. The dataset is too small
+for conformal calibration to be meaningful, so this workflow does not
+produce prediction intervals. The `limitations` field in the metrics
+artifact states the dataset size and the role of the baselines.
+
+### 8.8 Reproducible command
+
+```bash
+python -m src.train_charpy --csv assets/hea_impact_energy.csv --out runs/charpy_metrics.json
+```
+
+The output `runs/charpy_metrics.json` contains the dataset summary,
+baseline errors, model selection results, best-model cross-validation
+metrics, feature importance, and the dataset-size limitations.
